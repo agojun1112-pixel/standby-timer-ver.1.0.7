@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Standby Clock</title>
+
+<style>
+/* ===== リセット ===== */
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: black;
+  font-family: system-ui, sans-serif;
+  color: white;
+}
+
+/* ===== 背景（iPhone完全対応） ===== */
+#bg {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  background: url("bg.jpg") center / cover no-repeat;
+  z-index: 0;
+}
+
+/* ===== UI全体 ===== */
+.wrapper {
+  position: absolute;
+  right: 40px;
+  top: 50%;
+  transform: translateY(-50%);
+  text-align: center;
+  z-index: 2;
+}
+
+/* ===== 時計（背景なし） ===== */
+.clock {
+  position: relative;
+  width: 120px;
+  height: 120px;
+}
+
+.number {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 12px;
+  color: white;
+}
+
+.hand {
+  position: absolute;
+  bottom: 50%;
+  left: 50%;
+  transform-origin: bottom center;
+  transform: translateX(-50%);
+  border-radius: 4px;
+}
+
+.hour   { width: 3px; height: 35px; background: white; }
+.minute { width: 2px; height: 45px; background: white; }
+.second { width: 1.5px; height: 50px; background: red; }
+
+.center {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: white;
+  border-radius: 50%;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* ===== タイマー（長方形・透明） ===== */
+.timer {
+  margin-top: 12px;
+}
+
+.timer-box {
+  min-width: 140px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(0,0,0,0.25);
+  backdrop-filter: blur(6px);
+  font-size: 22px;
+}
+
+/* ===== メニュー ===== */
+.menu-btn {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  font-size: 26px;
+  cursor: pointer;
+  z-index: 3;
+}
+
+.menu {
+  position: absolute;
+  top: 60px;
+  right: 20px;
+  background: rgba(0,0,0,0.7);
+  backdrop-filter: blur(8px);
+  border-radius: 12px;
+  padding: 10px;
+  display: none;
+  z-index: 3;
+}
+
+.menu button,
+.menu input {
+  width: 100%;
+  margin: 6px 0;
+  padding: 8px;
+  border-radius: 8px;
+  border: none;
+  background: rgba(255,255,255,0.15);
+  color: white;
+  font-size: 14px;
+}
+</style>
+</head>
+
+<body>
+
+<div id="bg"></div>
+
+<div class="menu-btn" id="menuBtn">☰</div>
+
+<div class="menu" id="menu">
+  <button onclick="startTimer()">開始</button>
+  <button onclick="stopTimer()">停止</button>
+  <button onclick="resetTimer()">リセット</button>
+  <input type="number" id="timerInput" placeholder="分を入力" min="1">
+  <button onclick="setTimer()">タイマー設定</button>
+</div>
+
+<div class="wrapper">
+  <div class="clock" id="clock">
+    <div class="hand hour" id="hour"></div>
+    <div class="hand minute" id="minute"></div>
+    <div class="hand second" id="second"></div>
+    <div class="center"></div>
+  </div>
+
+  <div class="timer">
+    <div class="timer-box" id="timer">00:00</div>
+  </div>
+</div>
+
+<script>
+/* ===== iPhone高さ補正 ===== */
+function fixIOSHeight() {
+  document.getElementById("bg").style.height = window.innerHeight + "px";
+}
+fixIOSHeight();
+window.addEventListener("resize", fixIOSHeight);
+
+/* ===== 時計数字 ===== */
+const clock = document.getElementById("clock");
+const size = 120, center = size / 2, radius = 52;
+
+for (let i = 1; i <= 12; i++) {
+  const n = document.createElement("div");
+  n.className = "number";
+  n.textContent = i;
+  const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+  n.style.left = center + radius * Math.cos(a) + "px";
+  n.style.top  = center + radius * Math.sin(a) + "px";
+  clock.appendChild(n);
+}
+
+/* ===== 時計針 ===== */
+function updateClock() {
+  const d = new Date();
+  hour.style.transform   = `translateX(-50%) rotate(${(d.getHours()%12)*30 + d.getMinutes()*0.5}deg)`;
+  minute.style.transform = `translateX(-50%) rotate(${d.getMinutes()*6}deg)`;
+  second.style.transform = `translateX(-50%) rotate(${d.getSeconds()*6}deg)`;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+/* ===== タイマー ===== */
+let seconds = Number(localStorage.getItem("seconds")) || 0;
+let countdown = localStorage.getItem("countdown") === "true";
+let timerId = null;
+const timerEl = document.getElementById("timer");
+
+function render() {
+  const m = String(Math.floor(Math.abs(seconds) / 60)).padStart(2, "0");
+  const s = String(Math.abs(seconds) % 60).padStart(2, "0");
+  timerEl.textContent = `${m}:${s}`;
+  localStorage.setItem("seconds", seconds);
+  localStorage.setItem("countdown", countdown);
+}
+
+function startTimer() {
+  if (timerId) return;
+  timerId = setInterval(() => {
+    seconds += countdown ? -1 : 1;
+    if (countdown && seconds <= 0) {
+      seconds = 0;
+      stopTimer();
+    }
+    render();
+  }, 1000);
+}
+
+function stopTimer() {
+  clearInterval(timerId);
+  timerId = null;
+}
+
+function resetTimer() {
+  stopTimer();
+  seconds = 0;
+  countdown = false;
+  render();
+}
+
+function setTimer() {
+  const min = document.getElementById("timerInput").value;
+  if (!min) return;
+  seconds = parseInt(min) * 60;
+  countdown = true;
+  render();
+}
+
+/* ===== メニュー ===== */
+const menu = document.getElementById("menu");
+document.getElementById("menuBtn").onclick = () => {
+  menu.style.display = menu.style.display === "block" ? "none" : "block";
+};
+
+render();
+</script>
+
+</body>
+</html>
